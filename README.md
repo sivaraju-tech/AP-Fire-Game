@@ -5,11 +5,14 @@ It is not a copy of Free Fire and uses no third-party game assets.
 
 ## Play in a browser
 
-The browser practice game is `index.html`. Once the GitHub Pages deployment
-finishes, play at <https://sivaraju-tech.github.io/AP-Fire-Game/>. It is a
-single-player practice mode against bots; it does not provide online multiplayer.
-The Three.js runtime is bundled locally under `vendor/` so the game does not need
-a third-party CDN to start.
+Download the [browser game ZIP](downloads/AP_FIRE_GAME_Web.zip), extract it, and
+open `AP-FIRE-GAME-Web/index.html` in a modern browser. This is single-player
+practice against bots; it does not provide online multiplayer. The Three.js
+runtime is bundled locally, so the game does not need a third-party CDN to start.
+
+The GitHub Pages deployment workflow is included. To activate a hosted play link,
+the repository owner must enable Pages in **Settings → Pages**, select **GitHub
+Actions** as the build source, and rerun the **Deploy browser game** workflow.
 
 ## Open and play
 
