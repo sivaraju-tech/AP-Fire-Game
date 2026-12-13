@@ -36,7 +36,7 @@
     <button id="start">START GAME</button><button id="again" hidden>PLAY AGAIN</button>
     <div id="status">Browser practice mode</div>
   </div>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="./vendor/three.min.js"></script>
   <script>
   (() => {
     const $ = id => document.getElementById(id);
@@ -57,7 +57,7 @@
     const head = new THREE.Mesh(new THREE.SphereGeometry(.3,12,12),new THREE.MeshLambertMaterial({color:0xf0c8a0})); head.position.y=1.65;
     player.add(body,head); scene.add(player);
     const raycaster = new THREE.Raycaster(), world = new THREE.Group(); scene.add(world);
-    let obstacles=[], obstacleMeshes=[], bots=[], loot=[], tracers=[], p=null, zone=150, zoneTimer=25, zoneStage=0;
+    let obstacles=[], obstacleMeshes=[], bots=[], loot=[], tracers=[], p=null, zone=150, zoneTimer=25, zoneStage=0, zoneFrom=150, zoneTo=150, zoneShrinking=false;
     let playing=false, firing=false, fireWait=0, reloadWait=0, jumpId=null, lookId=null, lastX=0,lastY=0;
     const keys={}, joy={x:0,y:0}, stages=[90,50,25,8];
     const mat=(color)=>new THREE.MeshLambertMaterial({color});
@@ -66,6 +66,7 @@
       $('start').hidden=true; $('again').hidden=false; $('overlay').style.display='flex';
     }
     function start(){
+      for(const tracer of tracers)scene.remove(tracer.line);
       world.clear(); obstacles=[]; obstacleMeshes=[]; bots=[]; loot=[]; tracers=[];
       for(let i=0;i<38;i++){
         const a=Math.random()*Math.PI*2,d=18+Math.random()*110,x=Math.cos(a)*d,z=Math.sin(a)*d;
@@ -89,7 +90,7 @@
         if(i===7)g.scale.setScalar(1.35);g.position.set(bot.x,0,bot.z);world.add(g);bots.push(bot);
       }
       p={x:0,z:22,yaw:0,pitch:.1,hp:100,ammo:30,reserve:120,kills:0,vy:0,y:0};
-      zone=150;zoneTimer=25;zoneStage=0;fireWait=0;reloadWait=0;playing=true;
+      zone=150;zoneTimer=25;zoneStage=0;zoneFrom=150;zoneTo=150;zoneShrinking=false;fireWait=0;reloadWait=0;playing=true;
       $('title').textContent='AP FIRE GAME';$('instructions').textContent='Defeat all bots and stay inside the shrinking safe zone.';
       $('start').hidden=true;$('again').hidden=true;$('overlay').style.display='none';
     }
@@ -142,8 +143,12 @@
         if(reloadWait>0&&(reloadWait-=dt)<=0){const n=Math.min(30-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;}
         if(firing||keys.Space)shoot();
         zoneTimer-=dt;
-        if(zoneStage<stages.length&&zoneTimer<=0){zoneStage++;zoneTimer=20;}
-        if(zoneStage>0){const target=stages[zoneStage-1];zone=Math.max(target,zone-(150-target)*dt/(stages.length*38));}
+        if(!zoneShrinking&&zoneStage<stages.length&&zoneTimer<=0){
+          zoneFrom=zone;zoneTo=stages[zoneStage++];zoneTimer=20;zoneShrinking=true;
+        }else if(zoneShrinking){
+          zone=zoneTo+(zoneFrom-zoneTo)*Math.max(0,zoneTimer/20);
+          if(zoneTimer<=0){zone=zoneTo;zoneShrinking=false;zoneTimer=25;}
+        }
         zoneMesh.scale.set(zone,1,zone);
         if(Math.hypot(p.x,p.z)>zone)p.hp-=5*dt;
         for(const item of loot)if(item.on){item.m.rotation.y+=dt*2;if(Math.hypot(item.m.position.x-p.x,item.m.position.z-p.z)<1.8){if(item.type==='hp'&&p.hp<100){p.hp=Math.min(100,p.hp+35);item.on=false;item.m.visible=false;}else if(item.type==='ammo'){p.reserve+=45;item.on=false;item.m.visible=false;}}}

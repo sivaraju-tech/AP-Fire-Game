@@ -3,6 +3,14 @@
 An original battle-royale-style Unity prototype set around Guntur, Andhra Pradesh.
 It is not a copy of Free Fire and uses no third-party game assets.
 
+## Play in a browser
+
+The browser practice game is `index.html`. Once the GitHub Pages deployment
+finishes, play at <https://sivaraju-tech.github.io/AP-Fire-Game/>. It is a
+single-player practice mode against bots; it does not provide online multiplayer.
+The Three.js runtime is bundled locally under `vendor/` so the game does not need
+a third-party CDN to start.
+
 ## Open and play
 
 1. Install Unity 2022.3 LTS with Unity Hub.
