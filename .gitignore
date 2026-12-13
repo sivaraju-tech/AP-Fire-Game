@@ -1,0 +1,23 @@
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emory[Cc]aptures/
+*.csproj
+*.sln
+*.suo
+*.user
+*.pidb
+*.pdb
+.vs/
+.idea/
+.vscode/
+*.apk
+*.aab
+*.unitypackage
+# NEVER upload your signing key
+*.keystore
+*.jks
