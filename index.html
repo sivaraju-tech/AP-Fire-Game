@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="description" content="Play AP FIRE GAME, a browser-based 3D survival shooter set in Guntur, Andhra Pradesh.">
+  <meta name="theme-color" content="#102218">
+  <title>AP FIRE GAME</title>
+  <style>
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#87c8f0;color:white;font:700 15px system-ui,sans-serif;touch-action:none;user-select:none}
+    canvas{display:block}#hud{position:fixed;top:14px;left:14px;white-space:pre;line-height:1.55;text-shadow:0 2px 3px #000;pointer-events:none}
+    #place{position:fixed;right:14px;top:14px;text-align:right;text-shadow:0 2px 3px #000;pointer-events:none}
+    #aim{position:fixed;left:50%;top:50%;width:13px;height:13px;margin:-7px;border:2px solid white;border-radius:50%;pointer-events:none}
+    #joy{position:fixed;left:24px;bottom:24px;width:132px;height:132px;border-radius:50%;background:#ffffff35;border:1px solid #ffffff55}
+    #knob{position:absolute;left:36px;top:36px;width:60px;height:60px;border-radius:50%;background:#ffffff99}
+    button{border:0;color:white;font-weight:800;touch-action:none}
+    .control{position:fixed;border-radius:50%;text-shadow:0 1px 2px #000}
+    #fire{right:22px;bottom:34px;width:92px;height:92px;background:#d92727df;font-size:17px}
+    #reload{right:126px;bottom:24px;width:68px;height:68px;background:#2864e6df;font-size:11px}
+    #jump{right:34px;bottom:140px;width:60px;height:60px;background:#1f9a50df;font-size:11px}
+    #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;background:#000a;text-align:center}
+    #overlay h1{margin:0;font-size:clamp(30px,7vw,48px)}#overlay p{max-width:480px;margin:0;font-weight:500;line-height:1.5}
+    #name{padding:12px;border:0;border-radius:10px;font-size:16px;text-align:center}
+    #start,#again{padding:14px 28px;border-radius:30px;background:#1fa84a;font-size:17px}
+    #again{background:#555;font-size:14px}#status{max-width:340px;font-weight:500;font-size:13px}
+    @media(min-width:800px){#joy{width:112px;height:112px}#knob{left:31px;top:31px;width:50px;height:50px}}
+  </style>
+</head>
+<body>
+  <div id="hud"></div><div id="place">GUNTUR<br>ANDHRA PRADESH</div><div id="aim"></div>
+  <div id="joy"><div id="knob"></div></div>
+  <button class="control" id="fire">FIRE</button><button class="control" id="reload">RELOAD</button><button class="control" id="jump">JUMP</button>
+  <div id="overlay"><h1 id="title">AP FIRE GAME</h1>
+    <p id="instructions">Survive the shrinking safe zone and defeat all 8 bots.<br>Move with the joystick or WASD, drag to aim, hold FIRE to shoot. Press R to reload and Space to jump.</p>
+    <input id="name" maxlength="12" placeholder="Your name" aria-label="Your name">
+    <button id="start">START GAME</button><button id="again" hidden>PLAY AGAIN</button>
+    <div id="status">Browser practice mode</div>
+  </div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    if (!window.THREE) { $('status').textContent = 'Could not load the 3D engine. Check your internet connection and reload.'; return; }
+    const renderer = new THREE.WebGLRenderer({antialias:true});
+    renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight);
+    document.body.prepend(renderer.domElement);
+    const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87c8f0); scene.fog = new THREE.Fog(0x87c8f0,70,260);
+    const camera = new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,500);
+    scene.add(new THREE.HemisphereLight(0xffffff,0x446644,1));
+    const sun = new THREE.DirectionalLight(0xffffff,.85); sun.position.set(45,90,25); scene.add(sun);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(600,600),new THREE.MeshLambertMaterial({color:0x4a8f3f}));
+    ground.rotation.x=-Math.PI/2; scene.add(ground);
+    const zoneMesh = new THREE.Mesh(new THREE.CylinderGeometry(1,1,100,48,1,true),new THREE.MeshBasicMaterial({color:0x3a8bff,transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}));
+    zoneMesh.position.y=50; scene.add(zoneMesh);
+    const player = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(.4,.4,1.4,12),new THREE.MeshLambertMaterial({color:0x2868d5})); body.position.y=.7;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(.3,12,12),new THREE.MeshLambertMaterial({color:0xf0c8a0})); head.position.y=1.65;
+    player.add(body,head); scene.add(player);
+    const raycaster = new THREE.Raycaster(), world = new THREE.Group(); scene.add(world);
+    let obstacles=[], obstacleMeshes=[], bots=[], loot=[], tracers=[], p=null, zone=150, zoneTimer=25, zoneStage=0;
+    let playing=false, firing=false, fireWait=0, reloadWait=0, jumpId=null, lookId=null, lastX=0,lastY=0;
+    const keys={}, joy={x:0,y:0}, stages=[90,50,25,8];
+    const mat=(color)=>new THREE.MeshLambertMaterial({color});
+    function finish(title,msg){
+      playing=false; $('title').textContent=title; $('instructions').textContent=msg;
+      $('start').hidden=true; $('again').hidden=false; $('overlay').style.display='flex';
+    }
+    function start(){
+      world.clear(); obstacles=[]; obstacleMeshes=[]; bots=[]; loot=[]; tracers=[];
+      for(let i=0;i<38;i++){
+        const a=Math.random()*Math.PI*2,d=18+Math.random()*110,x=Math.cos(a)*d,z=Math.sin(a)*d;
+        if(Math.random()<.58){
+          const w=3+Math.random()*3,h=2+Math.random()*3,dep=3+Math.random()*3;
+          const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,dep),mat([0xd9c3a0,0xc98f6a,0xe8e0d0][i%3]));
+          m.position.set(x,h/2,z); world.add(m); obstacleMeshes.push(m); obstacles.push({x,z,r:Math.max(w,dep)*.55});
+        }else{
+          const tree=new THREE.Group(),trunk=new THREE.Mesh(new THREE.CylinderGeometry(.45,.6,3,8),mat(0x6b4a2b)),leaves=new THREE.Mesh(new THREE.ConeGeometry(2.2,4.5,8),mat(0x2d7a35));
+          trunk.position.y=1.5; leaves.position.y=4; tree.add(trunk,leaves); tree.position.set(x,0,z); world.add(tree); obstacleMeshes.push(tree); obstacles.push({x,z,r:1});
+        }
+      }
+      for(let i=0;i<18;i++){
+        const type=i%2?'ammo':'hp',m=new THREE.Mesh(new THREE.BoxGeometry(.8,.8,.8),mat(type==='hp'?0x22cc55:0xffcc22));
+        const a=Math.random()*6.28,d=8+Math.random()*110;m.position.set(Math.cos(a)*d,.7,Math.sin(a)*d);world.add(m);loot.push({m,type,on:true});
+      }
+      for(let i=0;i<8;i++){
+        const g=new THREE.Group(),b=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,1.4,10),mat(i===7?0x661111:0xcc2222)),h=new THREE.Mesh(new THREE.SphereGeometry(.3,10,10),mat(0xe8b090));
+        b.position.y=.7;h.position.y=1.6;g.add(b,h);
+        const a=i*Math.PI/4+.2,d=34+Math.random()*28,bot={g,hp:i===7?200:100,x:Math.cos(a)*d,z:Math.sin(a)*d,cd:1+Math.random()*2,hitMeshes:[b,h]};
+        if(i===7)g.scale.setScalar(1.35);g.position.set(bot.x,0,bot.z);world.add(g);bots.push(bot);
+      }
+      p={x:0,z:22,yaw:0,pitch:.1,hp:100,ammo:30,reserve:120,kills:0,vy:0,y:0};
+      zone=150;zoneTimer=25;zoneStage=0;fireWait=0;reloadWait=0;playing=true;
+      $('title').textContent='AP FIRE GAME';$('instructions').textContent='Defeat all bots and stay inside the shrinking safe zone.';
+      $('start').hidden=true;$('again').hidden=true;$('overlay').style.display='none';
+    }
+    function collide(o,r){for(const c of obstacles){const dx=o.x-c.x,dz=o.z-c.z,d=Math.hypot(dx,dz),min=r+c.r;if(d<min&&d>0){o.x=c.x+dx/d*min;o.z=c.z+dz/d*min;}}}
+    function shoot(){
+      if(!playing||fireWait>0||reloadWait>0)return;
+      if(p.ammo<=0){reload();return;}
+      fireWait=.18;p.ammo--;
+      raycaster.setFromCamera({x:0,y:0},camera);
+      const meshes=bots.filter(b=>b.hp>0).flatMap(b=>b.hitMeshes);
+      const hits=raycaster.intersectObjects([...meshes,...obstacleMeshes],true);
+      const origin=new THREE.Vector3(p.x,1.4+p.y,p.z);
+      let end=raycaster.ray.origin.clone().add(raycaster.ray.direction.clone().multiplyScalar(110));
+      if(hits.length){
+        end=hits[0].point;
+        const bot=bots.find(b=>b.hitMeshes.includes(hits[0].object));
+        if(bot){bot.hp-=25;if(bot.hp<=0){world.remove(bot.g);p.kills++;if(bots.every(b=>b.hp<=0))finish('VICTORY!','All bots defeated. Nice work!');}}
+      }
+      const line=new THREE.Line(new THREE.BufferGeometry().setFromPoints([origin,end]),new THREE.LineBasicMaterial({color:0xffee55}));
+      scene.add(line);tracers.push({line,t:.09});
+    }
+    function reload(){if(p&&reloadWait<=0&&p.ammo<30&&p.reserve>0){reloadWait=1;}}
+    function jump(){if(p&&p.y===0)p.vy=8;}
+    function setJoy(e){const r=$('joy').getBoundingClientRect();let dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,m=Math.hypot(dx,dy),max=r.width*.42;if(m>max){dx*=max/m;dy*=max/m;}$('knob').style.transform=`translate(${dx}px,${dy}px)`;joy.x=dx/max;joy.y=-dy/max;}
+    $('joy').addEventListener('pointerdown',e=>{jumpId=e.pointerId;$('joy').setPointerCapture(e.pointerId);setJoy(e);});
+    $('joy').addEventListener('pointermove',e=>{if(e.pointerId===jumpId)setJoy(e);});
+    ['pointerup','pointercancel'].forEach(n=>$('joy').addEventListener(n,e=>{if(e.pointerId===jumpId){jumpId=null;joy.x=joy.y=0;$('knob').style.transform='';}}));
+    renderer.domElement.addEventListener('pointerdown',e=>{lookId=e.pointerId;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);});
+    renderer.domElement.addEventListener('pointermove',e=>{if(e.pointerId===lookId&&p){p.yaw-=(e.clientX-lastX)*.005;p.pitch=THREE.MathUtils.clamp(p.pitch-(e.clientY-lastY)*.005,-.55,.8);lastX=e.clientX;lastY=e.clientY;}});
+    ['pointerup','pointercancel'].forEach(n=>renderer.domElement.addEventListener(n,e=>{if(e.pointerId===lookId)lookId=null;}));
+    $('fire').addEventListener('pointerdown',e=>{firing=true;$('fire').setPointerCapture(e.pointerId);shoot();});
+    ['pointerup','pointercancel'].forEach(n=>$('fire').addEventListener(n,()=>firing=false));
+    $('reload').addEventListener('pointerdown',reload);$('jump').addEventListener('pointerdown',jump);
+    $('start').addEventListener('click',start);$('again').addEventListener('click',start);
+    addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='KeyR')reload();if(e.code==='Space'){e.preventDefault();jump();}});
+    addEventListener('keyup',e=>keys[e.code]=false);
+    addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();});
+    let prev=performance.now();
+    function frame(now){
+      requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;
+      for(let i=tracers.length-1;i>=0;i--){tracers[i].t-=dt;if(tracers[i].t<=0){scene.remove(tracers[i].line);tracers.splice(i,1);}}
+      if(p&&playing){
+        let mx=joy.x+(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+        let my=joy.y+(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),mag=Math.hypot(mx,my);
+        if(mag>1){mx/=mag;my/=mag;}
+        const s=Math.sin(p.yaw),c=Math.cos(p.yaw),speed=(mag>.9||keys.ShiftLeft?9:6);
+        p.x+=(-s*my+c*mx)*speed*dt;p.z+=(-c*my-s*mx)*speed*dt;collide(p,.45);
+        p.vy-=22*dt;p.y=Math.max(0,p.y+p.vy*dt);if(p.y===0)p.vy=0;
+        fireWait=Math.max(0,fireWait-dt);
+        if(reloadWait>0&&(reloadWait-=dt)<=0){const n=Math.min(30-p.ammo,p.reserve);p.ammo+=n;p.reserve-=n;}
+        if(firing||keys.Space)shoot();
+        zoneTimer-=dt;
+        if(zoneStage<stages.length&&zoneTimer<=0){zoneStage++;zoneTimer=20;}
+        if(zoneStage>0){const target=stages[zoneStage-1];zone=Math.max(target,zone-(150-target)*dt/(stages.length*38));}
+        zoneMesh.scale.set(zone,1,zone);
+        if(Math.hypot(p.x,p.z)>zone)p.hp-=5*dt;
+        for(const item of loot)if(item.on){item.m.rotation.y+=dt*2;if(Math.hypot(item.m.position.x-p.x,item.m.position.z-p.z)<1.8){if(item.type==='hp'&&p.hp<100){p.hp=Math.min(100,p.hp+35);item.on=false;item.m.visible=false;}else if(item.type==='ammo'){p.reserve+=45;item.on=false;item.m.visible=false;}}}
+        for(const b of bots){if(b.hp<=0)continue;const dx=p.x-b.x,dz=p.z-b.z,d=Math.hypot(dx,dz);b.g.rotation.y=Math.atan2(dx,dz);
+          if(d>14){b.x+=dx/d*2.7*dt;b.z+=dz/d*2.7*dt;collide(b,.45);}
+          b.g.position.set(b.x,0,b.z);b.cd-=dt;if(d<32&&b.cd<=0){b.cd=1.25;p.hp-=7;}}
+        if(p.hp<=0)finish('YOU DIED','Stay inside the safe zone and keep moving.');
+        $('hud').textContent=`HP ${Math.ceil(p.hp)}\nAMMO ${reloadWait>0?'...':p.ammo}/${p.reserve}\nZONE ${Math.ceil(zone)} m\nBOTS ${bots.filter(b=>b.hp>0).length}  KILLS ${p.kills}`;
+      }
+      if(p){
+        player.position.set(p.x,p.y,p.z);player.rotation.y=p.yaw;
+        const cp=Math.cos(p.pitch),sp=Math.sin(p.pitch),s=Math.sin(p.yaw),c=Math.cos(p.yaw);
+        camera.position.set(p.x+s*cp*4+c*.7,Math.max(.4,1.5+p.y-sp*4),p.z+c*cp*4-s*.7);
+        camera.rotation.set(p.pitch,p.yaw,0);
+      }else{camera.position.set(0,9,38);camera.lookAt(0,0,0);}
+      renderer.render(scene,camera);
+    }
+    requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
